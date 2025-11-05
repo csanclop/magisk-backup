@@ -1,60 +1,75 @@
 #!/bin/bash
+# ============================================================
+# 🔹 MAGISK BACKUP SCRIPT
+# ------------------------------------------------------------
+# Este script crea una copia comprimida de toda la carpeta
+# /data/adb de tu dispositivo Android rooteado con Magisk.
+# /data/adb contiene:
+#   - Configuración de Magisk
+#   - Módulos instalados
+#   - Políticas de superusuario
+#   - Archivos de logs y runtime de Magisk
 #
-# 🧱 backup_magisk.sh
-# --------------------
-# Crea una copia comprimida de /data/adb (Magisk, módulos y configuración)
-# desde un dispositivo Android conectado por USB.
-#
-# ⚠️ IMPORTANTE:
-# - No ejecutar este script en modo FASTBOOT ni RECOVERY.
-# - El dispositivo debe estar encendido, con Android cargado y Magisk activo.
-#
-# Este script realiza:
-#   1. Verificación de conexión ADB.
-#   2. Verificación de acceso root con Magisk.
-#   3. Compresión de /data/adb.
-#   4. Copia del backup al PC.
-#   5. Limpieza temporal del dispositivo.
-#
+# 🧭 IMPORTANTE: Lee atentamente los pasos previos antes de ejecutar.
+# ============================================================
 
-set -e  # Detener el script ante cualquier error
+echo "============================================================"
+echo " 🧭 PASOS PREVIOS (EJECÚTALOS SOLO UNA VEZ) "
+echo "============================================================"
+echo ""
+echo "1️⃣ En tu móvil, ve a Ajustes → Opciones de desarrollador y activa:"
+echo "   ✅ Depuración USB"
+echo ""
+echo "2️⃣ Conecta el móvil por USB y ejecuta en este ordenador:"
+echo "   adb kill-server"
+echo "   adb start-server"
+echo "   adb devices"
+echo "   (Debe aparecer tu dispositivo en la lista, autorízalo si lo pide)"
+echo ""
+echo "3️⃣ Abre Magisk en el móvil y configura:"
+echo "   ⚙️ SuperUserAccess → ADB Only"
+echo "   ⚙️ En la pestaña SuperUser, marca el toggle para [SharedUID] Shell"
+echo "   ⚙️ En la ventana de Mount Namespace Mode selecciona → Global Namespace"
+echo ""
+echo "4️⃣ Verifica acceso root desde este PC:"
+echo "   adb shell"
+echo "   su -c id"
+echo "   (Debe mostrar: uid=0(root) gid=0(root) ...)"
+echo ""
+echo "5️⃣ No ejecutes este script en modo fastboot ni recovery."
+echo ""
 
-BACKUP_FILE="magisk-backup-$(date +%Y%m%d-%H%M%S).tgz"
-
-echo "🔌 Verificando conexión ADB..."
-ADB_STATE=$(adb get-state 2>/dev/null || true)
-
-if [[ "$ADB_STATE" != "device" ]]; then
-  echo "❌ No hay un dispositivo Android activo en modo ADB."
-  echo "   Asegúrate de NO estar en fastboot ni recovery."
+read -p "¿Confirmas que has seguido los pasos anteriores? (y/n): " confirm
+if [[ "$confirm" != "y" ]]; then
+  echo "❌ Operación cancelada. Ejecuta cuando tengas todo configurado."
   exit 1
 fi
 
-echo "✅ Dispositivo detectado correctamente."
-
-echo "-----------------------------------------------------------"
-echo "🔍 Verificando acceso root y existencia de /data/adb..."
-adb shell su -c "ls /data/adb" >/dev/null 2>&1 || {
-  echo "❌ No se puede acceder a /data/adb con root."
-  echo "   Asegúrate de tener Magisk funcional antes de continuar."
+# ------------------------------------------------------------
+# Realizamos una comprobación rápida de acceso root
+# ------------------------------------------------------------
+echo "🔍 Comprobando acceso root vía adb..."
+adb shell su -c "ls /data/adb" >/dev/null 2>&1
+if [[ $? -ne 0 ]]; then
+  echo "❌ No se puede acceder a /data/adb. Verifica Magisk y permisos root."
   exit 1
-}
+fi
 
-echo "✅ Magisk activo y /data/adb accesible."
-echo "-----------------------------------------------------------"
+# ------------------------------------------------------------
+# Realizamos la copia de seguridad
+# ------------------------------------------------------------
+BACKUP_NAME="magisk-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
 
-echo "📦 Creando backup temporal en /data/local/tmp/magisk-backup.tgz..."
-adb shell "su -c 'tar -czf /data/local/tmp/magisk-backup.tgz /data/adb'"
+echo "📦 Copiando carpeta /data/adb del dispositivo..."
+adb shell su -c "tar czf /data/local/tmp/${BACKUP_NAME} -C /data adb"
 
-echo "📤 Copiando backup al ordenador..."
-adb pull /data/local/tmp/magisk-backup.tgz "./${BACKUP_FILE}"
+echo "📥 Descargando el backup al PC..."
+adb pull "/data/local/tmp/${BACKUP_NAME}" "./${BACKUP_NAME}"
 
-echo "🧹 Limpiando archivo temporal..."
-adb shell "su -c 'rm /data/local/tmp/magisk-backup.tgz'"
+echo "🧹 Limpiando archivo temporal en el dispositivo..."
+adb shell su -c "rm /data/local/tmp/${BACKUP_NAME}"
 
-echo "-----------------------------------------------------------"
-echo "✅ Backup completado correctamente."
-echo "   Archivo guardado en: $(pwd)/${BACKUP_FILE}"
-echo "-----------------------------------------------------------"
-echo "💡 Consejo: Guarda este archivo en un sitio seguro."
-
+echo ""
+echo "✅ Backup completado: ${BACKUP_NAME}"
+echo "Guárdalo en un lugar seguro."
+echo "============================================================"

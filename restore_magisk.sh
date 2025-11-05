@@ -1,68 +1,62 @@
 #!/bin/bash
+# ============================================================
+# 🔹 MAGISK RESTORE SCRIPT
+# ------------------------------------------------------------
+# Este script restaura una copia de seguridad de Magisk desde
+# un archivo .tar.gz previamente creado con magisk-backup.sh.
 #
-# 🧱 restore_magisk.sh
-# --------------------
-# Restaura un backup de Magisk creado previamente con backup_magisk.sh.
-#
-# ⚠️ IMPORTANTE:
-# - No ejecutar este script en modo FASTBOOT ni RECOVERY.
-# - El dispositivo debe estar encendido, con Android cargado y Magisk funcional.
-#
-# Este script realiza:
-#   1. Verificación de conexión ADB.
-#   2. Verificación de acceso root con Magisk.
-#   3. Carga del archivo .tgz al dispositivo.
-#   4. Descompresión en /data/adb.
-#   5. Limpieza temporal y reinicio.
-#
+# 🧭 IMPORTANTE: Lee los pasos previos igual que en el backup.
+# ============================================================
 
-set -e  # Detener el script ante cualquier error
+echo "============================================================"
+echo " 🧭 PASOS PREVIOS (EJECÚTALOS SOLO UNA VEZ) "
+echo "============================================================"
+echo ""
+echo "1️⃣ En tu móvil, activa Depuración USB en las opciones de desarrollador."
+echo "2️⃣ Conecta el móvil por USB y ejecuta en este ordenador:"
+echo "   adb kill-server"
+echo "   adb start-server"
+echo "   adb devices"
+echo "3️⃣ En Magisk configura:"
+echo "   ⚙️ SuperUserAccess → ADB Only"
+echo "   ⚙️ En la pestaña SuperUser, marca el toggle para [SharedUID] Shell"
+echo "   ⚙️ En la ventana Mount Namespace Mode → Global Namespace"
+echo "4️⃣ Verifica acceso root:"
+echo "   adb shell"
+echo "   su -c id"
+echo "   (Debe mostrar: uid=0(root) gid=0(root))"
+echo "5️⃣ No ejecutes este script en modo fastboot ni recovery."
+echo ""
 
-BACKUP_FILE="$1"
-
-if [[ -z "$BACKUP_FILE" ]]; then
-  echo "❌ Debes indicar el fichero de backup."
-  echo "Uso: ./restore_magisk.sh magisk-backup-YYYYMMDD-HHMMSS.tgz"
-  exit 1
-fi
-
+read -p "Introduce el nombre del archivo de backup (.tar.gz): " BACKUP_FILE
 if [[ ! -f "$BACKUP_FILE" ]]; then
-  echo "❌ No se encuentra el fichero $BACKUP_FILE"
+  echo "❌ Archivo no encontrado en el directorio actual."
   exit 1
 fi
 
-echo "🔌 Verificando conexión ADB..."
-ADB_STATE=$(adb get-state 2>/dev/null || true)
-
-if [[ "$ADB_STATE" != "device" ]]; then
-  echo "❌ No hay un dispositivo Android activo en modo ADB."
-  echo "   Asegúrate de NO estar en fastboot ni recovery."
+# ------------------------------------------------------------
+# Verificación de acceso root
+# ------------------------------------------------------------
+echo "🔍 Comprobando acceso root vía adb..."
+adb shell su -c "ls /data/adb" >/dev/null 2>&1
+if [[ $? -ne 0 ]]; then
+  echo "❌ No se puede acceder a /data/adb. Verifica Magisk y permisos root."
   exit 1
 fi
 
-echo "✅ Dispositivo detectado correctamente."
-
-echo "-----------------------------------------------------------"
-echo "🔍 Verificando acceso root y existencia de /data/adb..."
-adb shell su -c "ls /data/adb" >/dev/null 2>&1 || {
-  echo "❌ No se puede acceder a /data/adb con root."
-  echo "   Asegúrate de tener Magisk funcional antes de restaurar."
-  exit 1
-}
-
-echo "✅ Magisk activo y /data/adb accesible."
-echo "-----------------------------------------------------------"
-
+# ------------------------------------------------------------
+# Restauración
+# ------------------------------------------------------------
 echo "📤 Subiendo archivo de backup al dispositivo..."
-adb push "$BACKUP_FILE" /data/local/tmp/magisk-backup.tgz
+adb push "$BACKUP_FILE" "/data/local/tmp/${BACKUP_FILE}"
 
-echo "📦 Restaurando contenido en /data/adb..."
-adb shell "su -c 'tar -xzf /data/local/tmp/magisk-backup.tgz -C / && rm /data/local/tmp/magisk-backup.tgz'"
+echo "📂 Restaurando /data/adb..."
+adb shell su -c "tar xzf /data/local/tmp/${BACKUP_FILE} -C /data"
 
-echo "-----------------------------------------------------------"
-echo "🔁 Reiniciando el dispositivo para aplicar la restauración..."
-adb reboot
+echo "🧹 Limpiando archivo temporal..."
+adb shell su -c "rm /data/local/tmp/${BACKUP_FILE}"
 
-echo "✅ Restauración completada con éxito."
-echo "   Magisk, módulos y configuración deberían cargarse tras el reinicio."
-
+echo ""
+echo "✅ Restauración completada correctamente."
+echo "📱 Reinicia el dispositivo manualmente para aplicar los cambios."
+echo "============================================================"
